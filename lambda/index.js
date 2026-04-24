@@ -1,7 +1,7 @@
 const Alexa = require('ask-sdk-core');
 const fetch = require('node-fetch');
 
-// Sua chave de API do Gemini
+// Sua chave de API do Gemini validada
 const GEMINI_API_KEY = "REMOVED_SECRET";
 
 /**
@@ -15,7 +15,7 @@ const LaunchRequestHandler = {
         return handlerInput.responseBuilder
             .speak("Protocolo Jarvis iniciado. O que deseja, Cesar?")
             .reprompt("Estou ouvindo. Pode mandar o comando.")
-            .withShouldEndSession(false) // MANTÉM O MICROFONE ABERTO
+            .withShouldEndSession(false)
             .getResponse();
     }
 };
@@ -23,58 +23,68 @@ const LaunchRequestHandler = {
 /**
  * Handler Principal: Processa as perguntas e mantém a conversa ativa
  */
-
-
 const ChatIntentHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
     },
     async handle(handlerInput) {
-        // ESSA LINHA É A CHAVE:
-        // O segundo parâmetro tem que ser 'searchQuery' igualzinho ao print
+        // Captura o valor do slot 'searchQuery' definido no console
         const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
 
-        console.log("LOG DO CESAR - Pergunta capturada:", userInput);
+        console.log("=== LOG SMART BRAIN ===");
+        console.log("Input recebido:", userInput);
 
-        // Se o userInput chegar vazio, o Gemini não tem o que responder
-        if (!userInput || userInput === "") {
+        // Se a Alexa não capturar texto nenhum, ela deve perguntar de novo em vez de chamar a API
+        if (!userInput || userInput.trim() === "") {
             return handlerInput.responseBuilder
-                .speak("Não entendi sua pergunta, pode repetir?")
-                .reprompt("O que você quer saber?")
+                .speak("Não consegui processar sua pergunta. Pode repetir, senhor?")
+                .reprompt("Estou aguardando sua dúvida.")
+                .withShouldEndSession(false)
+                .getResponse();
+        }
+
+        // Lógica de encerramento rápido
+        const exitWords = ['desligar', 'parar', 'tchau', 'encerrar', 'descansar', 'sair'];
+        if (exitWords.some(word => userInput.toLowerCase().includes(word))) {
+            return handlerInput.responseBuilder
+                .speak("Entendido, Cesar. Sistema Smart Brain em stand-by. Até logo.")
+                .withShouldEndSession(true)
                 .getResponse();
         }
 
         try {
+            // Chama o Gemini com a pergunta real
             const responseText = await callGemini(userInput);
             
-            // Remove asteriscos que o Gemini manda e a Alexa lê como erro
-            const cleanText = responseText.replace(/[*_#]/g, '');
+            // Limpeza: Remove Markdown (*, #, _) e junta quebras de linha para a Alexa não "tropeçar" na fala
+            const cleanText = responseText
+                .replace(/[*_#]/g, '')
+                .replace(/(\r\n|\n|\r)/gm, " ")
+                .trim();
 
             return handlerInput.responseBuilder
                 .speak(cleanText)
                 .reprompt("Algo mais?")
                 .withShouldEndSession(false)
                 .getResponse();
+                
         } catch (error) {
-            console.error("ERRO NA CHAMADA:", error);
+            console.error("ERRO NO NÚCLEO:", error);
             return handlerInput.responseBuilder
-                .speak("Tive um problema com o meu cérebro digital agora.")
+                .speak("Houve uma falha na conexão com o núcleo de dados do Gemini.")
+                .reprompt("Pode repetir a pergunta?")
+                .withShouldEndSession(false)
                 .getResponse();
         }
     }
 };
 
-
-
 /**
- * Função Auxiliar: Chamada direta via HTTP (para rodar no Node 16)
+ * Função Auxiliar: Chamada direta via HTTP para o modelo 3.1 Flash Lite
  */
 async function callGemini(prompt) {
-    const cleanKey = "REMOVED_SECRET"; // Sua chave validada
-    
-    // URL EXATA que funcionou no seu terminal
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${cleanKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
     
     const response = await fetch(url, {
         method: 'POST',
@@ -88,14 +98,18 @@ async function callGemini(prompt) {
 
     if (!response.ok) {
         const errorDetail = await response.text();
-        console.error("ERRO GOOGLE:", errorDetail);
+        console.error("ERRO GOOGLE API:", errorDetail);
         throw new Error(`Status: ${response.status}`);
     }
 
     const data = await response.json();
     
-    // Acessando o caminho correto do JSON que você recebeu no terminal
-    return data.candidates[0].content.parts[0].text;
+    // Retorna o texto da primeira resposta do modelo
+    if (data.candidates && data.candidates.length > 0) {
+        return data.candidates[0].content.parts[0].text;
+    }
+    
+    return "Não obtive uma resposta válida do modelo.";
 }
 
 /**
