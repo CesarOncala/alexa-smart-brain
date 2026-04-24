@@ -13,7 +13,7 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Alexaoo inteligente, modo Jarvis iniciado. O que deseja, mestre César ?")
+            .speak("Alequissaoo inteligente, modo Jarvis iniciado. O que deseja, mestre César ?")
             .reprompt("Estou ouvindo. Pode mandar o comando.")
             .withShouldEndSession(false)
             .getResponse();
