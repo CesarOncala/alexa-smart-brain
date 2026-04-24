@@ -23,48 +23,49 @@ const LaunchRequestHandler = {
 /**
  * Handler Principal: Processa as perguntas e mantém a conversa ativa
  */
+
+
 const ChatIntentHandler = {
     canHandle(handlerInput) {
-        const request = handlerInput.requestEnvelope.request;
-        return request.type === 'IntentRequest' && 
-               (request.intent.name === 'ChatIntent' || request.intent.name === 'HelloWorldIntent');
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+            && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
     },
     async handle(handlerInput) {
-        let userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
-        
-        // Lógica de Encerramento (Modo Jarvis)
-        const exitWords = ['desligar', 'parar', 'tchau', 'encerrar', 'descansar', 'sair'];
-        if (userInput && exitWords.some(word => userInput.toLowerCase().includes(word))) {
+        // ESSA LINHA É A CHAVE:
+        // O segundo parâmetro tem que ser 'searchQuery' igualzinho ao print
+        const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
+
+        console.log("LOG DO CESAR - Pergunta capturada:", userInput);
+
+        // Se o userInput chegar vazio, o Gemini não tem o que responder
+        if (!userInput || userInput === "") {
             return handlerInput.responseBuilder
-                .speak("Entendido, Cesar. Sistema Smart Brain em stand-by. Até logo.")
-                .withShouldEndSession(true) // FECHA A SKILL
+                .speak("Não entendi sua pergunta, pode repetir?")
+                .reprompt("O que você quer saber?")
                 .getResponse();
         }
 
-        // Caso a Alexa não entenda o texto, usamos um fallback
-        if (!userInput) userInput = "Estou ouvindo, senhor.";
-
         try {
-            const text = await callGemini(userInput);
+            const responseText = await callGemini(userInput);
             
-            // Limpeza de Markdown e quebras de linha para a voz da Alexa
-            const cleanText = text.replace(/[*_#]/g, '').replace(/(\r\n|\n|\r)/gm, " ");
+            // Remove asteriscos que o Gemini manda e a Alexa lê como erro
+            const cleanText = responseText.replace(/[*_#]/g, '');
 
             return handlerInput.responseBuilder
                 .speak(cleanText)
-                .reprompt("Algo mais?") // Pergunta se você ficar em silêncio
-                .withShouldEndSession(false) // CONTINUA OUVINDO
+                .reprompt("Algo mais?")
+                .withShouldEndSession(false)
                 .getResponse();
         } catch (error) {
-            console.error("ERRO NO NÚCLEO:", error);
+            console.error("ERRO NA CHAMADA:", error);
             return handlerInput.responseBuilder
-                .speak("Houve uma falha na conexão com o núcleo de dados do Gemini.")
-                .reprompt("Pode repetir a pergunta?")
-                .withShouldEndSession(false)
+                .speak("Tive um problema com o meu cérebro digital agora.")
                 .getResponse();
         }
     }
 };
+
+
 
 /**
  * Função Auxiliar: Chamada direta via HTTP (para rodar no Node 16)
