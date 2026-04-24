@@ -110,7 +110,7 @@ const CancelAndStopIntentHandler = {
     handle(handlerInput) {
         return handlerInput.responseBuilder
             .speak("Sistema encerrado.")
-            .withShouldEndSession(true)
+            .withShouldEndSession(false)
             .getResponse();
     }
 };
