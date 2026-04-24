@@ -74,14 +74,14 @@ async function callGemini(prompt) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
     
     // Instrução de sistema para garantir Português e respostas curtas
-    const systemInstruction = "Responda sempre em português do Brasil, de forma concisa e direta para ser lida pela Alexa. ";
+   
     
     const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             contents: [{
-                parts: [{ text: systemInstruction + prompt }]
+                parts: [{ text:  prompt }]
             }]
         })
     });
