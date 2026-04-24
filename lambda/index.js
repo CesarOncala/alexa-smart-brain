@@ -80,10 +80,11 @@ async function callGemini(prompt) {
         })
     });
 
-    if (!response.ok) {
-        throw new Error(`Erro na API: ${response.statusText}`);
+   if (!response.ok) {
+        const errorDetail = await response.text(); // Pega o corpo do erro (JSON do Google)
+        console.error(`DETALHE DO ERRO GOOGLE: ${errorDetail}`);
+        throw new Error(`Erro na API: ${response.status} - ${response.statusText}`);
     }
-
     const data = await response.json();
     
     if (data.candidates && data.candidates[0].content) {
