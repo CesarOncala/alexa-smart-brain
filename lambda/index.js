@@ -30,7 +30,9 @@ const ChatIntentHandler = {
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
     },
     async handle(handlerInput) {
-        const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
+        const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery').toLowerCase()
+                .replace(/^(pergunta|responda|quem é|o que é|onde fica|como funciona|pesquise sobre) /g, "")
+                .trim();
 
         // Log para você ver no CloudWatch o que chegou
         console.log("Pergunta capturada:", userInput);
@@ -43,6 +45,8 @@ const ChatIntentHandler = {
         }
 
         try {
+            // Remove termos comuns que a Alexa pode capturar por engano dentro do slot
+   
             const responseText = await callGemini(userInput);
             
             // Limpa o texto para a Alexa não ler símbolos de código
