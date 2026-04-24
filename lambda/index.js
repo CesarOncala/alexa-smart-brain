@@ -4,102 +4,94 @@ const fetch = require('node-fetch');
 // Sua chave de API do Gemini
 const GEMINI_API_KEY = "REMOVED_SECRET";
 
-/**
- * Handler de Início: Ativado ao dizer "Abrir Smart Brain"
- */
 const LaunchRequestHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'LaunchRequest';
     },
     handle(handlerInput) {
+        const speakOutput = "Modo Jarvis iniciado. O que deseja, mestre César?";
         return handlerInput.responseBuilder
-            .speak("Alequissaoo inteligente, modo Jarvis iniciado. O que deseja, mestre César ?")
+            .speak(speakOutput)
             .reprompt("Estou ouvindo. Pode mandar o comando.")
-            .withShouldEndSession(false)
+            .withShouldEndSession(false) // Mantém aberto no início
             .getResponse();
     }
 };
 
-/**
- * Handler Principal: Processa as perguntas via ChatIntent
- */
 const ChatIntentHandler = {
     canHandle(handlerInput) {
-        // Garantimos que ele só responda à Intent que você criou no console
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
     },
     async handle(handlerInput) {
-        const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery').toLowerCase()
-                .replace(/^(pergunta|responda|quem é|o que é|onde fica|como funciona|pesquise sobre) /g, "")
-                .trim();
-
-        // Log para você ver no CloudWatch o que chegou
-        console.log("Pergunta capturada:", userInput);
-
+        let userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
+        
         if (!userInput) {
             return handlerInput.responseBuilder
                 .speak("Não entendi sua pergunta. Pode repetir?")
                 .reprompt("O que você quer saber?")
+                .withShouldEndSession(false)
                 .getResponse();
         }
 
         try {
-            // Remove termos comuns que a Alexa pode capturar por engano dentro do slot
-   
+            // Limpeza básica do input
+            userInput = userInput.toLowerCase()
+                .replace(/^(pergunta|responda|quem é|o que é|onde fica|como funciona|pesquise sobre) /g, "")
+                .trim();
+
+            console.log("Pergunta capturada:", userInput);
+
             const responseText = await callGemini(userInput);
             
-            // Limpa o texto para a Alexa não ler símbolos de código
+            // Limpa o texto para a Alexa ler corretamente
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
                 .replace(/(\r\n|\n|\r)/gm, " ")
                 .trim();
 
+            // O SEGREDO ESTÁ AQUI: O .speak() precisa terminar com a pergunta
+            const finalSpeech = cleanText + ". Algo mais, senhor?";
+
             return handlerInput.responseBuilder
-                .speak(cleanText)
-                .reprompt("Algo mais, senhor?")
-                .withShouldEndSession(false)
+                .speak(finalSpeech) 
+                .reprompt("Ainda estou à disposição. Algo mais?") // O reprompt é o "backup"
+                .withShouldEndSession(false) // ISSO mantém o anel de luz aceso
                 .getResponse();
 
         } catch (error) {
             console.error("ERRO NO NÚCLEO:", error);
             return handlerInput.responseBuilder
-                .speak("Tive um problema ao conectar com a IA.")
+                .speak("Tive um problema ao conectar com a IA. Deseja tentar outra pergunta?")
+                .reprompt("Ainda estou aqui.")
+                .withShouldEndSession(false)
                 .getResponse();
         }
     }
 };
 
-/**
- * Função que faz a chamada para a API do Gemini
- */
 async function callGemini(prompt) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
     
-    // Adicionamos uma instrução de sistema para forçar o idioma
-    const fullPrompt = prompt;
-
+    // Instrução de sistema para garantir Português e respostas curtas
+    const systemInstruction = "Responda sempre em português do Brasil, de forma concisa e direta para ser lida pela Alexa. ";
+    
     const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             contents: [{
-                parts: [{ text: fullPrompt }] // Enviamos a instrução junto com a pergunta
+                parts: [{ text: systemInstruction + prompt }]
             }]
         })
     });
 
-    if (!response.ok) {
-        throw new Error(`Erro na API: ${response.status}`);
-    }
+    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
 
     const data = await response.json();
     return data.candidates[0].content.parts[0].text;
 }
 
-/**
- * Handlers de Fechamento
- */
 const CancelAndStopIntentHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
@@ -108,30 +100,24 @@ const CancelAndStopIntentHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Sistema encerrado.")
-            .withShouldEndSession(false)
+            .speak("Sistema encerrado. Até logo, senhor.")
+            .withShouldEndSession(true) // Aqui sim ele deve encerrar
             .getResponse();
     }
 };
 
-/**
- * Tratamento de Erros Genéricos
- */
 const ErrorHandler = {
     canHandle() { return true; },
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Não entendi sua pergunta!")
-            .reprompt("Ainda estou ouvindo.")
+            .speak("Desculpe, mestre. Tive um erro interno. Pode repetir?")
+            .reprompt("Estou aguardando sua pergunta.")
             .withShouldEndSession(false)
             .getResponse();
     }
 };
 
-/**
- * Registro dos Handlers: Onde o código se conecta à Alexa
- */
 exports.handler = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
         LaunchRequestHandler,
