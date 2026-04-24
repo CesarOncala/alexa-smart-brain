@@ -77,8 +77,7 @@ async function callGemini(prompt) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
     
     // Adicionamos uma instrução de sistema para forçar o idioma
-    const systemInstruction = "Responda sempre em português do Brasil, de forma concisa e direta para ser lida pela Alexa. ";
-    const fullPrompt = systemInstruction + prompt;
+    const fullPrompt = prompt;
 
     const response = await fetch(url, {
         method: 'POST',
