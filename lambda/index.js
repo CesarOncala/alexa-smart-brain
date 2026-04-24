@@ -70,28 +70,31 @@ const ChatIntentHandler = {
  * Função Auxiliar: Chamada direta via HTTP (para rodar no Node 16)
  */
 async function callGemini(prompt) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+    const cleanKey = "REMOVED_SECRET"; // Sua chave validada
+    
+    // URL EXATA que funcionou no seu terminal
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${cleanKey}`;
     
     const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
+            contents: [{
+                parts: [{ text: prompt }]
+            }]
         })
     });
 
-   if (!response.ok) {
-        const errorDetail = await response.text(); // Pega o corpo do erro (JSON do Google)
-        console.error(`DETALHE DO ERRO GOOGLE: ${errorDetail}`);
-        throw new Error(`Erro na API: ${response.status} - ${response.statusText}`);
+    if (!response.ok) {
+        const errorDetail = await response.text();
+        console.error("ERRO GOOGLE:", errorDetail);
+        throw new Error(`Status: ${response.status}`);
     }
+
     const data = await response.json();
     
-    if (data.candidates && data.candidates[0].content) {
-        return data.candidates[0].content.parts[0].text;
-    }
-    
-    return "Não obtive retorno do processador central.";
+    // Acessando o caminho correto do JSON que você recebeu no terminal
+    return data.candidates[0].content.parts[0].text;
 }
 
 /**
