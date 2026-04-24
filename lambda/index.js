@@ -1,7 +1,7 @@
 const Alexa = require('ask-sdk-core');
 const fetch = require('node-fetch');
 
-// Sua chave de API do Gemini validada
+// Sua chave de API do Gemini
 const GEMINI_API_KEY = "REMOVED_SECRET";
 
 /**
@@ -21,43 +21,31 @@ const LaunchRequestHandler = {
 };
 
 /**
- * Handler Principal: Processa as perguntas e mantém a conversa ativa
+ * Handler Principal: Processa as perguntas via ChatIntent
  */
 const ChatIntentHandler = {
     canHandle(handlerInput) {
+        // Garantimos que ele só responda à Intent que você criou no console
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
     },
     async handle(handlerInput) {
-        // Captura o valor do slot 'searchQuery' definido no console
         const userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
 
-        console.log("=== LOG SMART BRAIN ===");
-        console.log("Input recebido:", userInput);
+        // Log para você ver no CloudWatch o que chegou
+        console.log("Pergunta capturada:", userInput);
 
-        // Se a Alexa não capturar texto nenhum, ela deve perguntar de novo em vez de chamar a API
-        if (!userInput || userInput.trim() === "") {
+        if (!userInput) {
             return handlerInput.responseBuilder
-                .speak("Não consegui processar sua pergunta. Pode repetir, senhor?")
-                .reprompt("Estou aguardando sua dúvida.")
-                .withShouldEndSession(false)
-                .getResponse();
-        }
-
-        // Lógica de encerramento rápido
-        const exitWords = ['desligar', 'parar', 'tchau', 'encerrar', 'descansar', 'sair'];
-        if (exitWords.some(word => userInput.toLowerCase().includes(word))) {
-            return handlerInput.responseBuilder
-                .speak("Entendido, Cesar. Sistema Smart Brain em stand-by. Até logo.")
-                .withShouldEndSession(true)
+                .speak("Não entendi sua pergunta. Pode repetir?")
+                .reprompt("O que você quer saber?")
                 .getResponse();
         }
 
         try {
-            // Chama o Gemini com a pergunta real
             const responseText = await callGemini(userInput);
             
-            // Limpeza: Remove Markdown (*, #, _) e junta quebras de linha para a Alexa não "tropeçar" na fala
+            // Limpa o texto para a Alexa não ler símbolos de código
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
                 .replace(/(\r\n|\n|\r)/gm, " ")
@@ -65,23 +53,21 @@ const ChatIntentHandler = {
 
             return handlerInput.responseBuilder
                 .speak(cleanText)
-                .reprompt("Algo mais?")
+                .reprompt("Algo mais, senhor?")
                 .withShouldEndSession(false)
                 .getResponse();
-                
+
         } catch (error) {
             console.error("ERRO NO NÚCLEO:", error);
             return handlerInput.responseBuilder
-                .speak("Houve uma falha na conexão com o núcleo de dados do Gemini.")
-                .reprompt("Pode repetir a pergunta?")
-                .withShouldEndSession(false)
+                .speak("Tive um problema ao conectar com o Gemini.")
                 .getResponse();
         }
     }
 };
 
 /**
- * Função Auxiliar: Chamada direta via HTTP para o modelo 3.1 Flash Lite
+ * Função que faz a chamada para a API do Gemini
  */
 async function callGemini(prompt) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
@@ -97,23 +83,15 @@ async function callGemini(prompt) {
     });
 
     if (!response.ok) {
-        const errorDetail = await response.text();
-        console.error("ERRO GOOGLE API:", errorDetail);
-        throw new Error(`Status: ${response.status}`);
+        throw new Error(`Erro na API: ${response.status}`);
     }
 
     const data = await response.json();
-    
-    // Retorna o texto da primeira resposta do modelo
-    if (data.candidates && data.candidates.length > 0) {
-        return data.candidates[0].content.parts[0].text;
-    }
-    
-    return "Não obtive uma resposta válida do modelo.";
+    return data.candidates[0].content.parts[0].text;
 }
 
 /**
- * Handlers Padrão de Fechamento e Erro
+ * Handlers de Fechamento
  */
 const CancelAndStopIntentHandler = {
     canHandle(handlerInput) {
@@ -129,12 +107,15 @@ const CancelAndStopIntentHandler = {
     }
 };
 
+/**
+ * Tratamento de Erros Genéricos
+ */
 const ErrorHandler = {
     canHandle() { return true; },
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Tive um erro de processamento. Vamos tentar de novo?")
+            .speak("Houve um erro de processamento. Tente novamente.")
             .reprompt("Ainda estou ouvindo.")
             .withShouldEndSession(false)
             .getResponse();
@@ -142,7 +123,7 @@ const ErrorHandler = {
 };
 
 /**
- * Registro dos Handlers
+ * Registro dos Handlers: Onde o código se conecta à Alexa
  */
 exports.handler = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
