@@ -13,7 +13,7 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Protocolo Jarvis iniciado. O que deseja, Cesar?")
+            .speak("Alexão inteligente, modo Jarvis iniciado. O que deseja, mestre César ?")
             .reprompt("Estou ouvindo. Pode mandar o comando.")
             .withShouldEndSession(false)
             .getResponse();
@@ -64,7 +64,7 @@ const ChatIntentHandler = {
         } catch (error) {
             console.error("ERRO NO NÚCLEO:", error);
             return handlerInput.responseBuilder
-                .speak("Tive um problema ao conectar com o Gemini.")
+                .speak("Tive um problema ao conectar com a IA.")
                 .getResponse();
         }
     }
