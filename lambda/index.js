@@ -123,7 +123,7 @@ const ErrorHandler = {
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Não entendi sua pergunta, fala oi ou vamos lá e em seguida sua pergunta!")
+            .speak("Não entendi sua pergunta!")
             .reprompt("Ainda estou ouvindo.")
             .withShouldEndSession(false)
             .getResponse();
