@@ -13,7 +13,7 @@ const LaunchRequestHandler = {
         return handlerInput.responseBuilder
             .speak(speakOutput)
             .reprompt("Estou ouvindo. Pode mandar o comando.")
-            .withShouldEndSession(false) // Mantém aberto no início
+            .withShouldEndSession(false)
             .getResponse();
     }
 };
@@ -28,41 +28,36 @@ const ChatIntentHandler = {
         
         if (!userInput) {
             return handlerInput.responseBuilder
-                .speak("Não entendi sua pergunta. Pode repetir?")
+                .speak("Não entendi. Pode repetir?")
                 .reprompt("O que você quer saber?")
                 .withShouldEndSession(false)
                 .getResponse();
         }
 
         try {
-            // Limpeza básica do input
-            userInput = userInput.toLowerCase()
-                .replace(/^(pergunta|responda|quem é|o que é|onde fica|como funciona|pesquise sobre) /g, "")
-                .trim();
-
             console.log("Pergunta capturada:", userInput);
 
+            // Adicionamos um limite de tempo na chamada da API (7 segundos)
             const responseText = await callGemini(userInput);
             
-            // Limpa o texto para a Alexa ler corretamente
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
                 .replace(/(\r\n|\n|\r)/gm, " ")
                 .trim();
 
-            // O SEGREDO ESTÁ AQUI: O .speak() precisa terminar com a pergunta
             const finalSpeech = cleanText + ". Algo mais, senhor?";
 
             return handlerInput.responseBuilder
                 .speak(finalSpeech) 
-                .reprompt("Ainda estou à disposição. Algo mais?") // O reprompt é o "backup"
-                .withShouldEndSession(false) // ISSO mantém o anel de luz aceso
+                .reprompt("Ainda estou à disposição. Algo mais?")
+                .withShouldEndSession(false)
                 .getResponse();
 
         } catch (error) {
             console.error("ERRO NO NÚCLEO:", error);
+            // Se der timeout ou erro, avisamos rápido para não travar a skill
             return handlerInput.responseBuilder
-                .speak("Tive um problema ao conectar com a IA. Deseja tentar outra pergunta?")
+                .speak("Desculpe senhor, o sistema demorou a responder. Pode tentar de novo de forma mais curta?")
                 .reprompt("Ainda estou aqui.")
                 .withShouldEndSession(false)
                 .getResponse();
@@ -71,25 +66,35 @@ const ChatIntentHandler = {
 };
 
 async function callGemini(prompt) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
+    // Usando 1.5-flash que é mais rápido para evitar o timeout de 8s da Alexa
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
     
-    // Instrução de sistema para garantir Português e respostas curtas
-   
-    
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            contents: [{
-                parts: [{ text:  prompt }]
-            }]
-        })
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6500); // Aborta em 6.5s
 
-    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
+    const systemInstruction = "Responda em português, de forma muito breve e direta para voz. No máximo 3 frases. ";
 
-    const data = await response.json();
-    return data.candidates[0].content.parts[0].text;
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{
+                    parts: [{ text: systemInstruction + prompt }]
+                }]
+            }),
+            signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
+
+        const data = await response.json();
+        return data.candidates[0].content.parts[0].text;
+    } catch (e) {
+        throw e;
+    }
 }
 
 const CancelAndStopIntentHandler = {
@@ -101,8 +106,19 @@ const CancelAndStopIntentHandler = {
     handle(handlerInput) {
         return handlerInput.responseBuilder
             .speak("Sistema encerrado. Até logo, senhor.")
-            .withShouldEndSession(true) // Aqui sim ele deve encerrar
+            .withShouldEndSession(true)
             .getResponse();
+    }
+};
+
+// HANDLER FALTANTE: Resolve o erro "Unable to find a suitable request handler"
+const SessionEndedRequestHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === 'SessionEndedRequest';
+    },
+    handle(handlerInput) {
+        console.log(`Sessão encerrada por: ${handlerInput.requestEnvelope.reason}`);
+        return handlerInput.responseBuilder.getResponse();
     }
 };
 
@@ -111,8 +127,8 @@ const ErrorHandler = {
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Desculpe, mestre. Tive um erro interno. Pode repetir?")
-            .reprompt("Estou aguardando sua pergunta.")
+            .speak("Tive um problema técnico, mestre. Pode repetir?")
+            .reprompt("Estou aguardando.")
             .withShouldEndSession(false)
             .getResponse();
     }
@@ -122,7 +138,8 @@ exports.handler = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
         LaunchRequestHandler,
         ChatIntentHandler,
-        CancelAndStopIntentHandler
+        CancelAndStopIntentHandler,
+        SessionEndedRequestHandler // Adicionado aqui
     )
     .addErrorHandlers(ErrorHandler)
     .lambda();
