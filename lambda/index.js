@@ -37,7 +37,7 @@ const ChatIntentHandler = {
         try {
             console.log("Pergunta capturada:", userInput);
 
-            // Adicionamos um limite de tempo na chamada da API (7 segundos)
+            // Chamada direta
             const responseText = await callGemini(userInput);
             
             const cleanText = responseText
@@ -55,9 +55,8 @@ const ChatIntentHandler = {
 
         } catch (error) {
             console.error("ERRO NO NÚCLEO:", error);
-            // Se der timeout ou erro, avisamos rápido para não travar a skill
             return handlerInput.responseBuilder
-                .speak("Desculpe senhor, o sistema demorou a responder. Pode tentar de novo de forma mais curta?")
+                .speak("Desculpe senhor, o sistema demorou a responder ou falhou. Pode tentar de novo?")
                 .reprompt("Ainda estou aqui.")
                 .withShouldEndSession(false)
                 .getResponse();
@@ -66,35 +65,25 @@ const ChatIntentHandler = {
 };
 
 async function callGemini(prompt) {
-    // Usando 1.5-flash que é mais rápido para evitar o timeout de 8s da Alexa
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
     
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6500); // Aborta em 6.5s
+    // Instrução curta para evitar timeout da Alexa
+    const systemInstruction = "Responda em português, de forma breve e direta. No máximo 3 frases. ";
 
-    const systemInstruction = "Responda em português, de forma muito breve e direta para voz. No máximo 3 frases. ";
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            contents: [{
+                parts: [{ text: systemInstruction + prompt }]
+            }]
+        })
+    });
 
-    try {
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{
-                    parts: [{ text: systemInstruction + prompt }]
-                }]
-            }),
-            signal: controller.signal
-        });
+    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
 
-        clearTimeout(timeoutId);
-
-        if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
-
-        const data = await response.json();
-        return data.candidates[0].content.parts[0].text;
-    } catch (e) {
-        throw e;
-    }
+    const data = await response.json();
+    return data.candidates[0].content.parts[0].text;
 }
 
 const CancelAndStopIntentHandler = {
@@ -111,7 +100,6 @@ const CancelAndStopIntentHandler = {
     }
 };
 
-// HANDLER FALTANTE: Resolve o erro "Unable to find a suitable request handler"
 const SessionEndedRequestHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'SessionEndedRequest';
@@ -139,7 +127,7 @@ exports.handler = Alexa.SkillBuilders.custom()
         LaunchRequestHandler,
         ChatIntentHandler,
         CancelAndStopIntentHandler,
-        SessionEndedRequestHandler // Adicionado aqui
+        SessionEndedRequestHandler
     )
     .addErrorHandlers(ErrorHandler)
     .lambda();
