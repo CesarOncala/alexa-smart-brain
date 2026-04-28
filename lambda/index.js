@@ -141,47 +141,53 @@ const ChatIntentHandler = {
 };
 
 
-
 async function callGemini(prompt) {
+    // Lista de modelos para tentar em sequência caso um falhe
+    const models = [
+        "gemini-3.1-flash-lite-preview",
+        "gemini-flash-latest"
+    ];
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
+    let lastError;
 
-    
+    for (const modelName of models) {
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`;
+            
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        role: "user", // Adicionado role explicitamente
+                        parts: [{ text: "Responda como o Jarvis, de forma curta e em português: " + prompt }]
+                    }],
+                    generationConfig: {
+                        maxOutputTokens: 200, // Limita para ser rápido na Alexa
+                        temperature: 0.7
+                    }
+                })
+            });
 
-    // Instrução de sistema para garantir Português e respostas curtas
+            if (!response.ok) {
+                const errorLog = await response.json();
+                console.error(`Erro no modelo ${modelName}:`, JSON.stringify(errorLog));
+                continue; // Tenta o próximo modelo da lista
+            }
 
-   
+            const data = await response.json();
+            
+            // Validação da estrutura de resposta do Gemini 3.1
+            if (data.candidates && data.candidates[0].content && data.candidates[0].content.parts) {
+                return data.candidates[0].content.parts[0].text;
+            }
+        } catch (err) {
+            lastError = err;
+            console.error(`Falha catastrófica no modelo ${modelName}:`, err);
+        }
+    }
 
-    
-
-    const response = await fetch(url, {
-
-        method: 'POST',
-
-        headers: { 'Content-Type': 'application/json' },
-
-        body: JSON.stringify({
-
-            contents: [{
-
-                parts: [{ text:  prompt }]
-
-            }]
-
-        })
-
-    });
-
-
-
-    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
-
-
-
-    const data = await response.json();
-
-    return data.candidates[0].content.parts[0].text;
-
+    throw new Error(lastError || "Nenhum modelo disponível respondeu.");
 }
 
 
