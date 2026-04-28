@@ -1,9 +1,8 @@
 const Alexa = require('ask-sdk-core');
 const fetch = require('node-fetch');
 
-// Chaves de API
-const GEMINI_API_KEY = "REMOVED_SECRET";
-const OPENAI_API_KEY = "REMOVED_SECRET"; // Coloque sua chave da OpenAI aqui
+// Chave de API OpenAI
+const OPENAI_API_KEY = "REMOVED_SECRET";
 
 const LaunchRequestHandler = {
     canHandle(handlerInput) {
@@ -37,8 +36,8 @@ const ChatIntentHandler = {
         try {
             console.log("Pergunta capturada:", userInput);
 
-            // Tenta obter a resposta (lógica de fallback interna)
-            const responseText = await callAI(userInput);
+            // Chamada direta para o GPT
+            const responseText = await callGPT(userInput);
             
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
@@ -52,48 +51,21 @@ const ChatIntentHandler = {
                 .getResponse();
 
         } catch (error) {
-            console.error("FALHA TOTAL:", error);
+            console.error("ERRO NO GPT:", error);
             return handlerInput.responseBuilder
-                .speak("Senhor, todos os meus sistemas de IA estão indisponíveis no momento. Tente novamente em breve.")
+                .speak("Senhor, tive uma falha nos meus processadores centrais. Pode repetir a pergunta?")
                 .withShouldEndSession(false)
                 .getResponse();
         }
     }
 };
 
-// FUNÇÃO MESTRE: Tenta Gemini, se falhar tenta ChatGPT
-async function callAI(prompt) {
-    const systemPrompt = "Aja como o Jarvis. Responda de forma curtíssima (máximo 15 palavras).";
+// Função focada exclusivamente no ChatGPT
+async function callGPT(prompt) {
+    const systemPrompt = "Aja como o Jarvis do Homem de Ferro. Seja muito direto, curto e use um tom formal e prestativo.";
+    const chatGptUrl = "https://api.openai.com/v1/chat/completions";
 
-    // --- 1ª TENTATIVA: GEMINI 3.1 FLASH LITE ---
     try {
-        console.log("Tentando Gemini 3.1...");
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
-        
-        const res = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ role: "user", parts: [{ text: `${systemPrompt} Pergunta: ${prompt}` }] }],
-                generationConfig: { maxOutputTokens: 80, temperature: 0.5 }
-            }),
-            timeout: 5500 // Timeout agressivo para dar tempo de tentar o próximo
-        });
-
-        if (res.ok) {
-            const data = await res.json();
-            return data.candidates[0].content.parts[0].text;
-        }
-        console.log("Gemini falhou (Status " + res.status + "), tentando ChatGPT...");
-    } catch (e) {
-        console.log("Erro/Timeout no Gemini, pulando para ChatGPT...");
-    }
-
-    // --- 2ª TENTATIVA: CHATGPT (GPT-3.5 ou 4o-mini) ---
-    try {
-        console.log("Tentando ChatGPT...");
-        const chatGptUrl = "https://api.openai.com/v1/chat/completions";
-        
         const res = await fetch(chatGptUrl, {
             method: 'POST',
             headers: {
@@ -101,25 +73,28 @@ async function callAI(prompt) {
                 'Authorization': `Bearer ${OPENAI_API_KEY}`
             },
             body: JSON.stringify({
-                model: "gpt-4o-mini", // Modelo mais rápido e barato
+                model: "gpt-4o-mini", // O modelo mais rápido da OpenAI atualmente
                 messages: [
                     { role: "system", content: systemPrompt },
                     { role: "user", content: prompt }
                 ],
-                max_tokens: 80
+                max_tokens: 150, // Suficiente para uma resposta média, mas sem estourar o tempo
+                temperature: 0.7
             }),
-            timeout: 5500
+            timeout: 7000 // Deixa quase o tempo total da Alexa (8s) para o GPT processar
         });
 
-        if (res.ok) {
-            const data = await res.json();
-            return data.choices[0].message.content;
+        if (!res.ok) {
+            const errorBody = await res.json();
+            throw new Error(`OpenAI Error: ${res.status} - ${JSON.stringify(errorBody)}`);
         }
-    } catch (e) {
-        console.log("ChatGPT também falhou.");
-    }
 
-    throw new Error("Sistemas fora do ar.");
+        const data = await res.json();
+        return data.choices[0].message.content;
+
+    } catch (e) {
+        throw e;
+    }
 }
 
 const CancelAndStopIntentHandler = {
@@ -139,14 +114,19 @@ const CancelAndStopIntentHandler = {
 const ErrorHandler = {
     canHandle() { return true; },
     handle(handlerInput, error) {
+        console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Tive um erro interno. Pode repetir?")
+            .speak("Tive um erro interno de conexão. Vamos tentar de novo?")
             .withShouldEndSession(false)
             .getResponse();
     }
 };
 
 exports.handler = Alexa.SkillBuilders.custom()
-    .addRequestHandlers(LaunchRequestHandler, ChatIntentHandler, CancelAndStopIntentHandler)
+    .addRequestHandlers(
+        LaunchRequestHandler, 
+        ChatIntentHandler, 
+        CancelAndStopIntentHandler
+    )
     .addErrorHandlers(ErrorHandler)
     .lambda();
