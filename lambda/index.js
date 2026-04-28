@@ -141,29 +141,49 @@ const ChatIntentHandler = {
 };
 
 
+
 async function callGemini(prompt) {
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
+
     
+
+    // Instrução de sistema para garantir Português e respostas curtas
+
+   
+
+    
+
     const response = await fetch(url, {
+
         method: 'POST',
+
         headers: { 'Content-Type': 'application/json' },
+
         body: JSON.stringify({
+
             contents: [{
-                role: "user",
-                parts: [{ text: "Responda em uma frase curta ou lista simples de no máximo 3 itens: " + prompt }]
-            }],
-            generationConfig: {
-                maxOutputTokens: 100, // Se passar disso, ele corta. Isso economiza tempo.
-                temperature: 0.1      // Deixa ele mais 'robótico' e rápido
-            }
+
+                parts: [{ text:  prompt }]
+
+            }]
+
         })
+
     });
 
-    if (!response.ok) throw new Error(`Erro: ${response.status}`);
+
+
+    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
+
+
 
     const data = await response.json();
+
     return data.candidates[0].content.parts[0].text;
+
 }
+
 
 
 const CancelAndStopIntentHandler = {
