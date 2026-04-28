@@ -1,255 +1,152 @@
 const Alexa = require('ask-sdk-core');
-
 const fetch = require('node-fetch');
 
-
-
-// Sua chave de API do Gemini
-
+// Chaves de API
 const GEMINI_API_KEY = "REMOVED_SECRET";
-
-
+const OPENAI_API_KEY = "REMOVED_SECRET"; // Coloque sua chave da OpenAI aqui
 
 const LaunchRequestHandler = {
-
     canHandle(handlerInput) {
-
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'LaunchRequest';
-
     },
-
     handle(handlerInput) {
-
-        const speakOutput = "Modo Jarvis iniciado. O que deseja, mestre César?";
-
         return handlerInput.responseBuilder
-
-            .speak(speakOutput)
-
+            .speak("Modo Jarvis iniciado. O que deseja, mestre César?")
             .reprompt("Estou ouvindo. Pode mandar o comando.")
-
-            .withShouldEndSession(false) // Mantém aberto no início
-
+            .withShouldEndSession(false)
             .getResponse();
-
     }
-
 };
-
-
 
 const ChatIntentHandler = {
-
     canHandle(handlerInput) {
-
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
-
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
-
     },
-
     async handle(handlerInput) {
-
         let userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
-
         
-
         if (!userInput) {
-
             return handlerInput.responseBuilder
-
-                .speak("Não entendi sua pergunta. Pode repetir?")
-
-                .reprompt("O que você quer saber?")
-
+                .speak("Não entendi. Pode repetir?")
+                .reprompt("O que deseja saber?")
                 .withShouldEndSession(false)
-
                 .getResponse();
-
         }
-
-
 
         try {
-
-            // Limpeza básica do input
-
-            userInput = userInput.toLowerCase()
-
-                .replace(/^(pergunta|responda|quem é|o que é|onde fica|como funciona|pesquise sobre) /g, "")
-
-                .trim();
-
-
-
             console.log("Pergunta capturada:", userInput);
 
-
-
-            const responseText = await callGemini(userInput);
-
+            // Tenta obter a resposta (lógica de fallback interna)
+            const responseText = await callAI(userInput);
             
-
-            // Limpa o texto para a Alexa ler corretamente
-
             const cleanText = responseText
-
                 .replace(/[*_#]/g, '')
-
                 .replace(/(\r\n|\n|\r)/gm, " ")
-
                 .trim();
 
-
-
-            // O SEGREDO ESTÁ AQUI: O .speak() precisa terminar com a pergunta
-
-            const finalSpeech = cleanText + ". Algo mais, senhor?";
-
-
-
             return handlerInput.responseBuilder
-
-                .speak(finalSpeech) 
-
-                .reprompt("Ainda estou à disposição. Algo mais?") // O reprompt é o "backup"
-
-                .withShouldEndSession(false) // ISSO mantém o anel de luz aceso
-
+                .speak(`${cleanText}. Algo mais, senhor?`)
+                .reprompt("Ainda estou à disposição.")
+                .withShouldEndSession(false)
                 .getResponse();
-
-
 
         } catch (error) {
-
-            console.error("ERRO NO NÚCLEO:", error);
-
+            console.error("FALHA TOTAL:", error);
             return handlerInput.responseBuilder
-
-                .speak("Tive um problema ao conectar com a IA. Deseja tentar outra pergunta?")
-
-                .reprompt("Ainda estou aqui.")
-
+                .speak("Senhor, todos os meus sistemas de IA estão indisponíveis no momento. Tente novamente em breve.")
                 .withShouldEndSession(false)
-
                 .getResponse();
-
         }
-
     }
-
 };
 
+// FUNÇÃO MESTRE: Tenta Gemini, se falhar tenta ChatGPT
+async function callAI(prompt) {
+    const systemPrompt = "Aja como o Jarvis. Responda de forma curtíssima (máximo 15 palavras).";
 
+    // --- 1ª TENTATIVA: GEMINI 3.1 FLASH LITE ---
+    try {
+        console.log("Tentando Gemini 3.1...");
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
+        
+        const res = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: `${systemPrompt} Pergunta: ${prompt}` }] }],
+                generationConfig: { maxOutputTokens: 80, temperature: 0.5 }
+            }),
+            timeout: 5500 // Timeout agressivo para dar tempo de tentar o próximo
+        });
 
-async function callGemini(prompt) {
+        if (res.ok) {
+            const data = await res.json();
+            return data.candidates[0].content.parts[0].text;
+        }
+        console.log("Gemini falhou (Status " + res.status + "), tentando ChatGPT...");
+    } catch (e) {
+        console.log("Erro/Timeout no Gemini, pulando para ChatGPT...");
+    }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${GEMINI_API_KEY}`;
+    // --- 2ª TENTATIVA: CHATGPT (GPT-3.5 ou 4o-mini) ---
+    try {
+        console.log("Tentando ChatGPT...");
+        const chatGptUrl = "https://api.openai.com/v1/chat/completions";
+        
+        const res = await fetch(chatGptUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${OPENAI_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: "gpt-4o-mini", // Modelo mais rápido e barato
+                messages: [
+                    { role: "system", content: systemPrompt },
+                    { role: "user", content: prompt }
+                ],
+                max_tokens: 80
+            }),
+            timeout: 5500
+        });
 
-    
+        if (res.ok) {
+            const data = await res.json();
+            return data.choices[0].message.content;
+        }
+    } catch (e) {
+        console.log("ChatGPT também falhou.");
+    }
 
-    // Instrução de sistema para garantir Português e respostas curtas
-
-   
-
-    
-
-    const response = await fetch(url, {
-
-        method: 'POST',
-
-        headers: { 'Content-Type': 'application/json' },
-
-        body: JSON.stringify({
-
-            contents: [{
-
-                parts: [{ text:  prompt }]
-
-            }]
-
-        })
-
-    });
-
-
-
-    if (!response.ok) throw new Error(`Erro na API: ${response.status}`);
-
-
-
-    const data = await response.json();
-
-    return data.candidates[0].content.parts[0].text;
-
+    throw new Error("Sistemas fora do ar.");
 }
 
-
-
 const CancelAndStopIntentHandler = {
-
     canHandle(handlerInput) {
-
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
-
             && (Alexa.getIntentName(handlerInput.requestEnvelope) === 'AMAZON.CancelIntent'
-
                 || Alexa.getIntentName(handlerInput.requestEnvelope) === 'AMAZON.StopIntent');
-
     },
-
     handle(handlerInput) {
-
         return handlerInput.responseBuilder
-
             .speak("Sistema encerrado. Até logo, senhor.")
-
-            .withShouldEndSession(true) // Aqui sim ele deve encerrar
-
+            .withShouldEndSession(true)
             .getResponse();
-
     }
-
 };
-
-
 
 const ErrorHandler = {
-
     canHandle() { return true; },
-
     handle(handlerInput, error) {
-
-        console.log(`~~~~ Error: ${error.stack}`);
-
         return handlerInput.responseBuilder
-
-            .speak("Desculpe, mestre. Tive um erro interno. Pode repetir?")
-
-            .reprompt("Estou aguardando sua pergunta.")
-
+            .speak("Tive um erro interno. Pode repetir?")
             .withShouldEndSession(false)
-
             .getResponse();
-
     }
-
 };
 
-
-
 exports.handler = Alexa.SkillBuilders.custom()
-
-    .addRequestHandlers(
-
-        LaunchRequestHandler,
-
-        ChatIntentHandler,
-
-        CancelAndStopIntentHandler
-
-    )
-
+    .addRequestHandlers(LaunchRequestHandler, ChatIntentHandler, CancelAndStopIntentHandler)
     .addErrorHandlers(ErrorHandler)
-
     .lambda();
