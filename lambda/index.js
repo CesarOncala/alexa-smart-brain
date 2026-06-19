@@ -22,7 +22,7 @@ async function askSmartBrainWithFetch(userPrompt) {
         ],
         systemInstruction: {
             parts: [
-                { text: "Você é o Jarvis, assistente virtual pessoal do mestre César. Seja extremamente inteligente, preciso e conciso nas respostas. Ao terminar de responder, termine sempre de forma sutil que convide à continuação, ou apenas encerre a frase de forma natural para que o usuário continue o diálogo." }
+                { text: "Você é o Jarvis, assistente virtual pessoal do mestre. Seja extremamente inteligente, preciso e conciso nas respostas. Ao terminar de responder, termine sempre de forma sutil que convide à continuação, ou apenas encerre a frase de forma natural para que o usuário continue o diálogo." }
             ]
         },
         generationConfig: {
@@ -67,7 +67,7 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Em que posso servi-lo senhor?")
+            .speak("Em que posso servi-lo, senhor?")
             .reprompt("Estou ouvindo. Diga-me oque deseja.")
             .withShouldEndSession(false)
             .getResponse();
@@ -143,7 +143,7 @@ const ErrorHandler = {
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Handle de erro acionado, houve alguma problema senhor!")
+            .speak("Handle de erro acionado, houve algum problema senhor!"+error.stack)
             .withShouldEndSession(false)
             .getResponse();
     }
