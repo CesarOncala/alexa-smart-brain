@@ -1,8 +1,65 @@
 const Alexa = require('ask-sdk-core');
 const fetch = require('node-fetch');
 
-// Chave de API OpenAI
-const OPENAI_API_KEY = "REMOVED_SECRET";
+const apiKey = 'REMOVED_SECRET'
+
+/**
+ * Chame a API do Gemini usando o fetch nativo do Node.js
+ * @param {string} userPrompt - O texto capturado pela Alexa
+ * @returns {Promise<string>} - A resposta de volta para a Skill
+ */
+async function askSmartBrainWithFetch(userPrompt) {
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+
+    const requestBody = {
+        contents: [
+            {
+                parts: [
+                    { text: userPrompt }
+                ]
+            }
+        ],
+        systemInstruction: {
+            parts: [
+                { text: "Você é a Smart Brain, uma assistente virtual integrada à Alexa. Seja útil, concisa, direta e responda com frases naturais para serem faladas em voz alta." }
+            ]
+        },
+        generationConfig: {
+            temperature: 0.7
+        }
+    };
+
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Erro na API do Gemini (${response.status}): ${errorText}`);
+        }
+
+        const data = await response.json();
+
+        if (data.candidates && data.candidates[0].content && data.candidates[0].content.parts) {
+            const replyText = data.candidates[0].content.parts[0].text;
+            return replyText;
+        }
+
+        return "Desculpe, não consegui extrair uma resposta válida.";
+
+    } catch (error) {
+        console.error("Erro na requisição HTTP do Gemini:", error);
+        return "Tive um problema de conexão para processar isso agora.";
+    }
+}
+
+
 
 const LaunchRequestHandler = {
     canHandle(handlerInput) {
@@ -10,14 +67,15 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Modo Jarvis iniciado. O que deseja, mestre César?")
-            .reprompt("Estou ouvindo. Pode mandar o comando.")
+            .speak("Mestre, que a força esteja com você! Em que posso servi-lo senhor?")
+            .reprompt("Estou ouvindo. Diga-me oque deseja.")
             .withShouldEndSession(false)
             .getResponse();
     }
 };
 
-const ChatIntentHandler = {
+const ChatIntentHandler = 
+{
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
             && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ChatIntent';
@@ -34,10 +92,8 @@ const ChatIntentHandler = {
         }
 
         try {
-            console.log("Pergunta capturada:", userInput);
 
-            // Chamada direta para o GPT
-            const responseText = await callGPT(userInput);
+            const responseText = await askSmartBrainWithFetch(userInput);
             
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
@@ -51,51 +107,15 @@ const ChatIntentHandler = {
                 .getResponse();
 
         } catch (error) {
-            console.error("ERRO NO GPT:", error);
             return handlerInput.responseBuilder
-                .speak("Senhor, tive uma falha nos meus processadores centrais. Pode repetir a pergunta?")
+                .speak("Senhor, houve algum problema no momento de pegar a sua mensagem. Pode repetir a pergunta?")
                 .withShouldEndSession(false)
                 .getResponse();
         }
     }
 };
 
-// Função focada exclusivamente no ChatGPT
-async function callGPT(prompt) {
-    const systemPrompt = "Aja como o Jarvis do Homem de Ferro. Seja muito direto, curto e use um tom formal e prestativo.";
-    const chatGptUrl = "https://api.openai.com/v1/chat/completions";
 
-    try {
-        const res = await fetch(chatGptUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${OPENAI_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: "gpt-4o-mini", // O modelo mais rápido da OpenAI atualmente
-                messages: [
-                    { role: "system", content: systemPrompt },
-                    { role: "user", content: prompt }
-                ],
-                max_tokens: 150, // Suficiente para uma resposta média, mas sem estourar o tempo
-                temperature: 0.7
-            }),
-            timeout: 7000 // Deixa quase o tempo total da Alexa (8s) para o GPT processar
-        });
-
-        if (!res.ok) {
-            const errorBody = await res.json();
-            throw new Error(`OpenAI Error: ${res.status} - ${JSON.stringify(errorBody)}`);
-        }
-
-        const data = await res.json();
-        return data.choices[0].message.content;
-
-    } catch (e) {
-        throw e;
-    }
-}
 
 const CancelAndStopIntentHandler = {
     canHandle(handlerInput) {
@@ -105,7 +125,7 @@ const CancelAndStopIntentHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Sistema encerrado. Até logo, senhor.")
+            .speak("Obrigado por utilizar o smart brain senhor! Até a próxima.")
             .withShouldEndSession(true)
             .getResponse();
     }
@@ -116,7 +136,7 @@ const ErrorHandler = {
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Tive um erro interno de conexão. Vamos tentar de novo?")
+            .speak("Handle de erro acionado, houve alguma problema senhor!")
             .withShouldEndSession(false)
             .getResponse();
     }
