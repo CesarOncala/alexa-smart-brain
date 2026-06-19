@@ -22,7 +22,7 @@ async function askSmartBrainWithFetch(userPrompt) {
         ],
         systemInstruction: {
             parts: [
-                { text: "Você é a Smart Brain, uma assistente virtual integrada à Alexa. Seja útil, concisa, direta e responda com frases naturais para serem faladas em voz alta." }
+                { text: "Você é o Jarvis, assistente virtual pessoal do mestre César. Seja extremamente inteligente, preciso e conciso nas respostas. Ao terminar de responder, termine sempre de forma sutil que convide à continuação, ou apenas encerre a frase de forma natural para que o usuário continue o diálogo." }
             ]
         },
         generationConfig: {
@@ -67,14 +67,14 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Mestre, que a força esteja com você! Em que posso servi-lo senhor?")
+            .speak("Em que posso servi-lo senhor?")
             .reprompt("Estou ouvindo. Diga-me oque deseja.")
             .withShouldEndSession(false)
             .getResponse();
     }
 };
 
-const ChatIntentHandler = 
+const ChatIntentHandler =
 {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
@@ -82,7 +82,7 @@ const ChatIntentHandler =
     },
     async handle(handlerInput) {
         let userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
-        
+
         if (!userInput) {
             return handlerInput.responseBuilder
                 .speak("Não entendi. Pode repetir?")
@@ -94,23 +94,30 @@ const ChatIntentHandler =
         try {
 
             const responseText = await askSmartBrainWithFetch(userInput);
-            
+
             const cleanText = responseText
                 .replace(/[*_#]/g, '')
                 .replace(/(\r\n|\n|\r)/gm, " ")
                 .trim();
 
+            // return handlerInput.responseBuilder
+            //     .speak(`${cleanText}. Algo mais, senhor?`)
+            //     .reprompt("Ainda estou à disposição.")
+            //     .withShouldEndSession(false)
+            //     .getResponse();
+
             return handlerInput.responseBuilder
-                .speak(`${cleanText}. Algo mais, senhor?`)
-                .reprompt("Ainda estou à disposição.")
-                .withShouldEndSession(false)
+                .speak(cleanText) // Deixa ela falar APENAS a resposta pura do Gemini
+                .reprompt("Senhor? Ainda está aí?") // Só fala se você mofar e não disser nada
+                .withShouldEndSession(false) // MANTÉM O MICROFONE ABERTO EM SEGUIDA!
                 .getResponse();
 
         } catch (error) {
             return handlerInput.responseBuilder
-                .speak("Senhor, houve algum problema no momento de pegar a sua mensagem. Pode repetir a pergunta?")
+                .speak("Senhor, pode repetir a pergunta?")
                 .withShouldEndSession(false)
                 .getResponse();
+
         }
     }
 };
@@ -144,8 +151,8 @@ const ErrorHandler = {
 
 exports.handler = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
-        LaunchRequestHandler, 
-        ChatIntentHandler, 
+        LaunchRequestHandler,
+        ChatIntentHandler,
         CancelAndStopIntentHandler
     )
     .addErrorHandlers(ErrorHandler)
