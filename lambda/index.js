@@ -55,7 +55,7 @@ async function askSmartBrainWithFetch(userPrompt) {
 
     } catch (error) {
         console.error("Erro na requisição HTTP do Gemini:", error);
-        return "Tive um problema de conexão para processar isso agora.";
+        return "Erro na requisição HTTP do Gemini:" + error;
     }
 }
 
