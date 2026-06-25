@@ -8,14 +8,14 @@ const LaunchRequestHandler = {
     },
     handle(handlerInput) {
         return handlerInput.responseBuilder
-            .speak("Mestre, que a força esteja com você! Em que posso servi-lo senhor?")
+            .speak("Em que posso servi-lo, senhor?")
             .reprompt("Estou ouvindo. Diga-me oque deseja.")
             .withShouldEndSession(false)
             .getResponse();
     }
 };
 
-const ChatIntentHandler = 
+const ChatIntentHandler =
 {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
@@ -23,7 +23,7 @@ const ChatIntentHandler =
     },
     async handle(handlerInput) {
         let userInput = Alexa.getSlotValue(handlerInput.requestEnvelope, 'searchQuery');
-        
+
         if (!userInput) {
             return handlerInput.responseBuilder
                 .speak("Não entendi. Pode repetir?")
@@ -41,17 +41,24 @@ const ChatIntentHandler =
                 .replace(/(\r\n|\n|\r)/gm, " ")
                 .trim();
 
+            // return handlerInput.responseBuilder
+            //     .speak(`${cleanText}. Algo mais, senhor?`)
+            //     .reprompt("Ainda estou à disposição.")
+            //     .withShouldEndSession(false)
+            //     .getResponse();
+
             return handlerInput.responseBuilder
-                .speak(`${cleanText}. Algo mais, senhor?`)
-                .reprompt("Ainda estou à disposição.")
-                .withShouldEndSession(false)
+                .speak(cleanText) // Deixa ela falar APENAS a resposta pura do Gemini
+                .reprompt("Senhor? Ainda está aí?") // Só fala se você mofar e não disser nada
+                .withShouldEndSession(false) // MANTÉM O MICROFONE ABERTO EM SEGUIDA!
                 .getResponse();
 
         } catch (error) {
             return handlerInput.responseBuilder
-                .speak("Senhor, houve algum problema no momento de pegar a sua mensagem. Pode repetir a pergunta?")
+                .speak("Senhor, pode repetir a pergunta?")
                 .withShouldEndSession(false)
                 .getResponse();
+
         }
     }
 };
@@ -77,7 +84,7 @@ const ErrorHandler = {
     handle(handlerInput, error) {
         console.log(`~~~~ Error: ${error.stack}`);
         return handlerInput.responseBuilder
-            .speak("Handle de erro acionado, houve alguma problema senhor!")
+            .speak("Handle de erro acionado, houve algum problema senhor!"+error.stack)
             .withShouldEndSession(false)
             .getResponse();
     }
@@ -85,8 +92,8 @@ const ErrorHandler = {
 
 exports.handler = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
-        LaunchRequestHandler, 
-        ChatIntentHandler, 
+        LaunchRequestHandler,
+        ChatIntentHandler,
         CancelAndStopIntentHandler
     )
     .addErrorHandlers(ErrorHandler)
