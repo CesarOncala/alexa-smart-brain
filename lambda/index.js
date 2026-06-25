@@ -41,16 +41,10 @@ const ChatIntentHandler =
                 .replace(/(\r\n|\n|\r)/gm, " ")
                 .trim();
 
-            // return handlerInput.responseBuilder
-            //     .speak(`${cleanText}. Algo mais, senhor?`)
-            //     .reprompt("Ainda estou à disposição.")
-            //     .withShouldEndSession(false)
-            //     .getResponse();
-
             return handlerInput.responseBuilder
-                .speak(cleanText) // Deixa ela falar APENAS a resposta pura do Gemini
-                .reprompt("Senhor? Ainda está aí?") // Só fala se você mofar e não disser nada
-                .withShouldEndSession(false) // MANTÉM O MICROFONE ABERTO EM SEGUIDA!
+                .speak(cleanText) 
+                .reprompt("Algo mais, Senhor?") 
+                .withShouldEndSession(false) 
                 .getResponse();
 
         } catch (error) {
