@@ -1,4 +1,6 @@
 const apiKey = 'REMOVED_SECRET'
+const fetch = require('node-fetch');
+
 /**
  * Chame a API do Gemini usando o fetch nativo do Node.js
  * @param {string} userPrompt - O texto capturado pela Alexa

@@ -1,5 +1,7 @@
 const SECRET_KEY = 'REMOVED_SECRET';
 const url = "https://api.groq.com/openai/v1/chat/completions";
+const fetch = require('node-fetch');
+
 
 let chatHistory = [
     { 
