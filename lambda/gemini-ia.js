@@ -1,4 +1,4 @@
-const apiKey = 'REMOVED_SECRET'
+const apiKey = process.env.GEMINI_API_KEY
 const fetch = require('node-fetch');
 
 /**
